@@ -1,0 +1,155 @@
+{% macro composer(placeholder, conversation_id=None) %}
+<form method="post" action="{{ url_for('main.ask') }}" id="ask-form" class="composer"
+      enctype="multipart/form-data" data-max-files="{{ max_files }}" data-max-mb="{{ max_upload_mb }}">
+  {% if conversation_id %}<input type="hidden" name="conversation_id" value="{{ conversation_id }}">{% endif %}
+  <ul class="file-list" id="file-list"></ul>
+  <textarea name="prompt" id="prompt" rows="1" placeholder="{{ placeholder }}"
+            aria-label="{{ placeholder }}" autofocus>{{ prompt }}</textarea>
+  <div class="composer-bar">
+    <button type="button" class="icon-btn" id="attach-btn"
+            title="Attach files (images, PDF, Office, text/code) · up to {{ max_files }} files, {{ max_upload_mb }} MB"
+            aria-label="Attach files">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5 8.4 14.6a1.9 1.9 0 0 0 2.7 2.7l8.1-8.1a3.8 3.8 0 0 0-5.4-5.4L5.6 12a5.7 5.7 0 0 0 8.1 8.1l6.8-6.8" /></svg>
+    </button>
+    <span class="composer-hint">Enter to send · Shift+Enter for new line</span>
+    <button type="submit" class="send-btn" id="ask-btn" aria-label="Send" title="Send">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+    </button>
+  </div>
+  <input type="file" name="files" id="file-input" accept="{{ accept }}" multiple hidden>
+</form>
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if turns %}{{ turns[0].prompt[:60] }} · {% endif %}LLM</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="{{ 'is-chat' if turns else 'is-home' }}{{ ' sidebar-open' if show_history }}">
+
+  <!-- ===== History sidebar (hidden by default) ===== -->
+  <aside class="sidebar" id="sidebar" aria-label="Chat history">
+    <div class="sidebar-head">
+      <a class="new-chat" href="{{ url_for('main.index') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        New chat
+      </a>
+      <button type="button" class="icon-btn" id="sidebar-close" aria-label="Close history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </div>
+
+    {% if conversations %}
+      <input type="search" id="history-filter" class="history-filter" placeholder="Search chats...">
+    {% endif %}
+
+    <nav class="conv-list" id="conv-list">
+      {% for c in conversations %}
+        <div class="conv{% if c.id == conversation_id %} active{% endif %}"
+             data-search="{{ c.title }} {{ c.search_text }}">
+          <a href="{{ url_for('main.index', c=c.id) }}">
+            <span class="conv-title">{{ c.title }}</span>
+            <span class="conv-meta">{{ c.updated_at[:16] }}{% if c.turns > 1 %} · {{ c.turns }} messages{% endif %}</span>
+          </a>
+          <form method="post" action="{{ url_for('main.delete_conversation', conversation_id=c.id) }}"
+                onsubmit="return confirm('Delete this chat?');">
+            {% if conversation_id %}<input type="hidden" name="current" value="{{ conversation_id }}">{% endif %}
+            <button type="submit" class="conv-delete" aria-label="Delete chat" title="Delete chat">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </form>
+        </div>
+      {% else %}
+        <p class="empty">No chats yet.</p>
+      {% endfor %}
+      <p class="empty" id="no-match" hidden>No matching chats.</p>
+    </nav>
+
+    {% if conversations %}
+      <form method="post" action="{{ url_for('main.clear_history') }}" class="sidebar-foot"
+            onsubmit="return confirm('Delete all history?');">
+        <button type="submit" class="link danger">Clear all history</button>
+      </form>
+    {% endif %}
+  </aside>
+  <div class="backdrop" id="backdrop"></div>
+
+  <div class="page">
+    <!-- ===== Top bar ===== -->
+    <header class="topbar">
+      <button type="button" class="icon-btn" id="history-toggle" aria-controls="sidebar"
+              aria-expanded="{{ 'true' if show_history else 'false' }}" title="Show / hide history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <span class="toggle-label">History</span>
+        {% if conversations %}<span class="badge">{{ conversations|length }}</span>{% endif %}
+      </button>
+      <a class="brand" href="{{ url_for('main.index') }}">LLM</a>
+      {% if turns %}
+        <a class="icon-btn" href="{{ url_for('main.index') }}" title="New chat" aria-label="New chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </a>
+      {% else %}
+        <span class="topbar-spacer"></span>
+      {% endif %}
+    </header>
+
+    <main>
+      {% if not turns %}
+        <!-- ===== Home: centred search ===== -->
+        <section class="hero">
+          <h1 class="hero-title">LLM</h1>
+          <p class="hero-sub">Ask anything. Attach images, PDFs or documents for deeper answers.</p>
+          <!-- <p class="sub">Model: {{ model }}</p> -->
+          {{ composer("Ask anything") }}
+          {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+          <div class="pending-slot" id="pending-slot"></div>
+          <div class="suggestions">
+            {% for s in suggestions %}
+              <button type="button" class="chip suggestion">{{ s }}</button>
+            {% endfor %}
+          </div>
+        </section>
+      {% else %}
+        <!-- ===== Chat thread ===== -->
+        <section class="thread" id="thread">
+          {% for t in turns %}
+            <article class="turn" id="turn-{{ t.id }}">
+              <div class="q-row">
+                <div class="q-bubble">{{ t.prompt }}</div>
+              </div>
+              {% if t.attachments %}
+                <ul class="attached">
+                  {% for name in t.attachments %}<li>📎 {{ name }}</li>{% endfor %}
+                </ul>
+              {% endif %}
+              <div class="a">
+                <div class="a-head">
+                  <span class="spark" aria-hidden="true">✦</span> AI response
+                  <span class="a-time">{{ t.created_at[11:16] }}</span>
+                </div>
+                <div class="md">{{ t.answer }}</div>
+                <div class="a-actions">
+                  <button type="button" class="link copy-btn">Copy</button>
+                </div>
+              </div>
+            </article>
+          {% endfor %}
+          {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+          <div class="pending-slot" id="pending-slot"></div>
+        </section>
+
+        <div class="dock">
+          {{ composer("Ask a follow-up", conversation_id) }}
+        </div>
+      {% endif %}
+    </main>
+  </div>
+
+  <!-- Markdown rendering for answers (falls back to plain text if these don't load). -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
