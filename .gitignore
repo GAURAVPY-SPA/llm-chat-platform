@@ -1,5 +1,29 @@
-.venv/
-__pycache__/
-*.pyc
+# Secrets
 .env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.cache/
+
+# Local data (old SQLite chats, database dumps)
 instance/
+*.db
+*.dump
+*.sql.gz
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

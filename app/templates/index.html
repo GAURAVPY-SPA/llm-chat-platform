@@ -1,5 +1,5 @@
 {% macro composer(placeholder, conversation_id=None) %}
-<form method="post" action="{{ url_for('main.ask') }}" id="ask-form" class="composer"
+<form method="post" action="{{ url_for('ask') }}" id="ask-form" class="composer"
       enctype="multipart/form-data" data-max-files="{{ max_files }}" data-max-mb="{{ max_upload_mb }}">
   {% if conversation_id %}<input type="hidden" name="conversation_id" value="{{ conversation_id }}">{% endif %}
   <ul class="file-list" id="file-list"></ul>
@@ -25,14 +25,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if turns %}{{ turns[0].prompt[:60] }} · {% endif %}LLM</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 </head>
 <body class="{{ 'is-chat' if turns else 'is-home' }}{{ ' sidebar-open' if show_history }}">
 
   <!-- ===== History sidebar (hidden by default) ===== -->
   <aside class="sidebar" id="sidebar" aria-label="Chat history">
     <div class="sidebar-head">
-      <a class="new-chat" href="{{ url_for('main.index') }}">
+      <a class="new-chat" href="{{ url_for('index') }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         New chat
       </a>
@@ -48,12 +48,12 @@
     <nav class="conv-list" id="conv-list">
       {% for c in conversations %}
         <div class="conv{% if c.id == conversation_id %} active{% endif %}"
-             data-search="{{ c.title }} {{ c.search_text }}">
-          <a href="{{ url_for('main.index', c=c.id) }}">
+             data-search="{{ c.title }}">
+          <a href="{{ url_for('index') }}?c={{ c.id }}">
             <span class="conv-title">{{ c.title }}</span>
-            <span class="conv-meta">{{ c.updated_at[:16] }}{% if c.turns > 1 %} · {{ c.turns }} messages{% endif %}</span>
+            <span class="conv-meta">{{ c.updated_at|localtime }}{% if c.message_count > 1 %} · {{ c.message_count }} messages{% endif %}</span>
           </a>
-          <form method="post" action="{{ url_for('main.delete_conversation', conversation_id=c.id) }}"
+          <form method="post" action="{{ url_for('delete_conversation', conversation_id=c.id) }}"
                 onsubmit="return confirm('Delete this chat?');">
             {% if conversation_id %}<input type="hidden" name="current" value="{{ conversation_id }}">{% endif %}
             <button type="submit" class="conv-delete" aria-label="Delete chat" title="Delete chat">
@@ -68,7 +68,7 @@
     </nav>
 
     {% if conversations %}
-      <form method="post" action="{{ url_for('main.clear_history') }}" class="sidebar-foot"
+      <form method="post" action="{{ url_for('clear_history') }}" class="sidebar-foot"
             onsubmit="return confirm('Delete all history?');">
         <button type="submit" class="link danger">Clear all history</button>
       </form>
@@ -85,9 +85,9 @@
         <span class="toggle-label">History</span>
         {% if conversations %}<span class="badge">{{ conversations|length }}</span>{% endif %}
       </button>
-      <a class="brand" href="{{ url_for('main.index') }}">LLM</a>
+      <a class="brand" href="{{ url_for('index') }}">LLM Chat Platform</a>
       {% if turns %}
-        <a class="icon-btn" href="{{ url_for('main.index') }}" title="New chat" aria-label="New chat">
+        <a class="icon-btn" href="{{ url_for('index') }}" title="New chat" aria-label="New chat">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         </a>
       {% else %}
@@ -99,7 +99,7 @@
       {% if not turns %}
         <!-- ===== Home: centred search ===== -->
         <section class="hero">
-          <h1 class="hero-title">LLM</h1>
+          <h1 class="hero-title">LLM Chat Platform</h1>
           <p class="hero-sub">Ask anything. Attach images, PDFs or documents for deeper answers.</p>
           <!-- <p class="sub">Model: {{ model }}</p> -->
           {{ composer("Ask anything") }}
@@ -127,7 +127,7 @@
               <div class="a">
                 <div class="a-head">
                   <span class="spark" aria-hidden="true">✦</span> AI response
-                  <span class="a-time">{{ t.created_at[11:16] }}</span>
+                  <span class="a-time">{{ t.created_at|localtime('%H:%M') }}</span>
                 </div>
                 <div class="md">{{ t.answer }}</div>
                 <div class="a-actions">
@@ -150,6 +150,6 @@
   <!-- Markdown rendering for answers (falls back to plain text if these don't load). -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', path='js/app.js') }}"></script>
 </body>
 </html>

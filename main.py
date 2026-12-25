@@ -1,10 +1,19 @@
-"""Entry point: python main.py"""
-from app import create_app
-from app.config import ENV_FILE
+"""Entry point: python main.py
 
-app = create_app()
+Starts the Uvicorn server. Same as:
+    uvicorn app.main:app --port 5050 --reload
+"""
+import uvicorn
+
+from app.config import get_settings
 
 if __name__ == "__main__":
-    # extra_files: in debug mode, editing .env restarts the server so new values
-    # (e.g. a changed AI_API_KEY) are picked up without a manual restart.
-    app.run(debug=app.config["DEBUG"], port=app.config["PORT"], extra_files=[ENV_FILE])
+    settings = get_settings()
+    uvicorn.run(
+        "app.main:app",
+        host="127.0.0.1",
+        port=settings.port,
+        reload=settings.debug,
+        # In debug mode, editing .py files or .env restarts the server.
+        reload_includes=[".env"] if settings.debug else None,
+    )

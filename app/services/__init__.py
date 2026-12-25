@@ -1,11 +1,16 @@
 from .attachments import ALLOWED_EXTENSIONS, AttachmentError, to_content_block
-from .gemini import GeminiService
-from .history import HistoryService
+from .chat import ChatError, ChatService, UploadedFile
+from .gemini import GeminiReply, GeminiService
+from .history import HistoryRepository
 
 __all__ = [
     "ALLOWED_EXTENSIONS",
     "AttachmentError",
+    "ChatError",
+    "ChatService",
+    "GeminiReply",
     "GeminiService",
-    "HistoryService",
+    "HistoryRepository",
+    "UploadedFile",
     "to_content_block",
 ]

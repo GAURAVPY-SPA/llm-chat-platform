@@ -2,8 +2,6 @@
 import base64
 import os
 
-from werkzeug.datastructures import FileStorage
-
 IMAGE_TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -38,11 +36,10 @@ class AttachmentError(ValueError):
     """Raised for files we can't send to the model."""
 
 
-def to_content_block(file: FileStorage) -> dict:
-    """Build an interactions content block (image, document or text) from an uploaded file."""
-    name = os.path.basename(file.filename or "file")
+def to_content_block(filename: str, data: bytes) -> dict:
+    """Build an interactions content block (image, document or text) from a file's name and bytes."""
+    name = os.path.basename(filename or "file")
     ext = os.path.splitext(name)[1].lower()
-    data = file.read()
 
     if not data:
         raise AttachmentError(f"'{name}' is empty.")

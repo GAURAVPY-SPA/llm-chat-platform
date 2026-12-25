@@ -1,31 +1,43 @@
-"""App settings, read from environment variables (loaded from .env)."""
-import os
+"""App settings, loaded from environment variables and the .env file (pydantic-settings)."""
+from functools import lru_cache
+from pathlib import Path
 
-from dotenv import load_dotenv
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Path of the .env file in the project root (also watched by the dev server, see main.py).
-ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
-
-# override=True: values in .env win over values already in the process environment.
-# Without it, an old key inherited from before a restart would keep being used.
-load_dotenv(ENV_FILE, override=True)
+BASE_DIR = Path(__file__).resolve().parent.parent
+ENV_FILE = BASE_DIR / ".env"
 
 
-class Config:
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
+
+    # --- Gemini ---
     # AI_API_KEY is the name used in .env; GEMINI_API_KEY also works.
-    GEMINI_API_KEY = os.getenv("AI_API_KEY") or os.getenv("GEMINI_API_KEY")
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    ai_api_key: str = Field(validation_alias=AliasChoices("AI_API_KEY", "GEMINI_API_KEY"))
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_ms: int = 60_000  # fail fast instead of retrying for minutes
+    gemini_retry_attempts: int = 2
 
-    # Fail fast instead of retrying silently for minutes when the model is busy.
-    GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
-    GEMINI_RETRY_ATTEMPTS = int(os.getenv("GEMINI_RETRY_ATTEMPTS", "2"))
+    # --- Database ---
+    # e.g. mysql+pymysql://root:PASSWORD@127.0.0.1:3306/llm_demo
+    database_url: str
 
-    # Attachments: total upload size per question, and number of files.
-    MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
-    MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024  # Flask rejects bigger requests
-    MAX_FILES = int(os.getenv("MAX_FILES", "5"))
+    # --- Attachments ---
+    max_upload_mb: int = 20  # total per question
+    max_files: int = 5
 
-    HISTORY_LIMIT = int(os.getenv("HISTORY_LIMIT", "50"))  # entries shown on the page
+    # --- App ---
+    history_limit: int = 50  # chats shown in the sidebar
+    port: int = 5050  # 5000 is used by another program on this PC
+    debug: bool = Field(default=True, validation_alias=AliasChoices("APP_DEBUG", "FLASK_DEBUG"))
 
-    PORT = int(os.getenv("PORT", "5050"))  # 5000 is used by another program on this PC
-    DEBUG = os.getenv("FLASK_DEBUG", "1") == "1"
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Settings are read once per process and reused (FastAPI dependency)."""
+    return Settings()
